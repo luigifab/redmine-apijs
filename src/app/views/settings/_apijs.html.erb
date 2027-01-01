@@ -1,8 +1,8 @@
 <%
 # Created J/12/12/2013
-# Updated V/22/12/2023
+# Updated J/03/12/2026
 #
-# Copyright 2008-2025 | Fabrice Creuzot (luigifab) <code~luigifab~fr>
+# Copyright 2008-2027 | Fabrice Creuzot (luigifab) <code~luigifab~fr>
 # https://github.com/luigifab/redmine-apijs
 #
 # This program is free software, you can redistribute it or modify
@@ -124,7 +124,7 @@ end
 		<br /><%= APIJS_ROOT %>/srcset/ <b><%= size_srcset %></b> (400x300)
 		<br /><%= APIJS_ROOT %>/show/ <b><%= size_show %></b> (1200x900)
 		<% if settings['enabled'] == '1' %>
-			<br /><button type="button" onclick="apijsRedmine.clearCache('<%= url_for({controller: 'apijs', action: 'clearcache'}) %>');"><%= raw l(:apijs_config_clearcache) %></button>
+			<br /><button type="button" onclick="apijsRedmine.clearCache('<%= url_for({controller: 'apijs', action: 'clearcache'}) %>', '<%= form_authenticity_token %>');"><%= raw l(:apijs_config_clearcache) %></button>
 		<% end %>
 	</p>
 </fieldset>
@@ -226,7 +226,7 @@ end
 				<%= raw l(:general_text_Yes) %> - single thread
 			</option>
 			<option value="2" <%= raw 'selected="selected"' if settings['create_all'] == '2' %>>
-				<%= raw l(:general_text_Yes) %> - multi thread (<%= `nproc 2>&1`.strip!.to_i %> cpu)
+				<%= raw l(:general_text_Yes) %> - multi thread (<%= `nproc 2>&1`.strip!.to_i %> CPU)
 			</option>
 		</select>
 		<em class="info"><%= raw l(:apijs_config_create_all_info) %></em>

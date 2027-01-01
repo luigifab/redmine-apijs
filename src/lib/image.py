@@ -1,11 +1,11 @@
 #!/usr/bin/python3
 # -*- coding: utf8 -*-
 # Created J/26/12/2013
-# Updated J/19/10/2023
+# Updated D/13/12/2026
 #
-# Copyright 2008-2025 | Fabrice Creuzot (luigifab) <code~luigifab~fr>
+# Copyright 2008-2027 | Fabrice Creuzot (luigifab) <code~luigifab~fr>
 # Copyright 2020-2023 | Fabrice Creuzot <fabrice~cellublue~com>
-# https://github.com/luigifab/redmine-apijs https://github.com/luigifab/openmage-apijs
+# https://github.com/luigifab/redmine-apijs
 #
 # This program is free software, you can redistribute it or modify
 # it under the terms of the GNU General Public License (GPL) as published
@@ -17,7 +17,7 @@
 # merchantability or fitness for a particular purpose. See the
 # GNU General Public License (GPL) for more details.
 
-import os, sys
+import os, sys, subprocess
 
 try:
 	filein  = str(sys.argv[1])
@@ -27,8 +27,8 @@ try:
 	fixed   = len(sys.argv) >= 7 and sys.argv[6] == 'fixed'
 except:
 	print('Usage: image.py source_file destination_file width_px height_px [quality=0:auto..100 or 0:auto..9 for png] [fixed]')
-	print('source: all supported format by python-pil (including animated gif/png/webp),')
-	print('     or all supported format by ffmpegthumbnailer,')
+	print('source: all formats supported by python-pil (including animated gif/png/webp),')
+	print('     or all formats supported by ffmpegthumbnailer,')
 	print('     or svg')
 	print('destination: jpg,png,gif,webp or svg')
 	exit(-1)
@@ -41,12 +41,46 @@ same    = filein == fileout
 fileout = fileout + '.save'
 if os.path.isfile(fileout):
 	exit(0)
-os.close(os.open(fileout, os.O_CREAT))
+os.close(os.open(fileout, os.O_CREAT, 0o644))
 
 
 # Tools
 def versionTuple(v):
 	return tuple(map(int, (v.split('.'))))
+
+def isValidMimeType(filein):
+
+	# made by Claude Opus 5.5
+	ext = os.path.splitext(filein)[1].lower()
+	with open(filein, 'rb') as fp:
+		head = fp.read(16)
+
+	if ext in ('.jpg', '.jpeg'):
+		return head.startswith(b'\xff\xd8\xff')
+	if ext == '.png':
+		return head.startswith(b'\x89PNG\r\n\x1a\n')
+	if ext == '.gif':
+		return head.startswith((b'GIF87a', b'GIF89a'))
+	if ext == '.webp':
+		return head.startswith(b'RIFF') and head[8:12] == b'WEBP'
+	if ext in ('.tif', '.tiff'):
+		return head.startswith((b'MM\x00\x2a', b'II\x2a\x00', b'MM\x00\x2b', b'II\x2b\x00'))
+	if ext == '.bmp':
+		return head.startswith(b'BM')
+	if ext == '.psd':
+		return head.startswith(b'8BPS')
+	if ext == '.eps':
+		return head.startswith((b'%!PS', b'\xc5\xd0\xd3\xc6'))
+	if ext == '.ogv':
+		return head.startswith(b'OggS')
+	if ext == '.webm':
+		return head.startswith(b'\x1a\x45\xdf\xa3')
+	if ext == '.mp4':
+		return head[4:8] == b'ftyp'
+	if ext == '.svg':
+		return head.lstrip(b'\xef\xbb\xbf \t\r\n').startswith(b'<')
+
+	return not head.startswith((b'%!PS', b'\xc5\xd0\xd3\xc6'))
 
 def calcSize(source, size):
 
@@ -79,12 +113,8 @@ def createThumb(source, size, fixed, new=False):
 		dest = Image.new('RGBA', size, (255,255,255,1))
 		dest.paste(source, (offset_x, offset_y))
 	elif new:
-		if (source.size < size):
-			dest = Image.new('RGBA', source.size, (255,255,255,1))
-			dest.paste(source)
-		else:
-			dest = Image.new('RGBA', size, (255,255,255,1))
-			dest.paste(source)
+		dest = Image.new('RGBA', source.size, (255,255,255,1))
+		dest.paste(source)
 	else:
 		dest = source
 
@@ -92,7 +122,10 @@ def createThumb(source, size, fixed, new=False):
 
 def videoToImage(filein, fileout, size):
 
-	os.system('ffmpegthumbnailer -i ' + filein + ' -o ' + fileout + ' -q 10 -s ' + str(size[0]))
+	try:
+		subprocess.call(['ffmpegthumbnailer', '-i', filein, '-o', fileout, '-q', '10', '-s', str(size[0])])
+	except OSError:
+		pass
 	if os.path.isfile(fileout) and os.path.getsize(fileout) > 0:
 		img = Image.open(fileout)
 	else:
@@ -127,7 +160,7 @@ def resizeAnimatedGif(source, size, fixed):
 
 	try:
 		while True:
-			# If the GIF uses local colour tables, each frame will have its own palette.
+			# If the GIF uses local color tables, each frame will have its own palette.
 			# If not, we need to apply the global palette to the new frame.
 			# Ignore ValueError (illegal image mode)
 			try:
@@ -149,29 +182,10 @@ def resizeAnimatedGif(source, size, fixed):
 
 	return dest
 
-def resizeAnimatedPng(source, size, fixed):
+def resizeAnimatedPngWebp(source, size, fixed):
 
 	# Animated PNG resizing (since PIL 7.1.0)
 	# https://pillow.readthedocs.io/en/latest/handbook/image-file-formats.html#apng-sequences
-	dest = []
-
-	try:
-		while True:
-			frame = Image.new('RGBA', source.size, (255,255,255,1))
-			frame.paste(source, (0,0), source.convert('RGBA'))
-			dest.append(createThumb(frame, size, fixed))
-
-			idx = source.tell()
-			source.seek(idx + 1)
-			if idx == source.tell():
-				break
-	except EOFError:
-		pass
-
-	return dest
-
-def resizeAnimatedWebp(source, size, fixed):
-
 	# Animated WEBP resizing (since PIL 5.0.0)
 	# https://pillow.readthedocs.io/en/latest/handbook/image-file-formats.html#webp
 	dest = []
@@ -207,8 +221,8 @@ def saveGif(dest, fileout, quality):
 
 def savePng(dest, fileout, quality):
 
-	# The image quality, on a scale from 0 (best-speed) to 9 (best-compression), the default is 6
-	# but when optimize option is True compress_level has no effect
+	# The compression level, on a scale from 0 (best-speed) to 9 (best-compression), the default is 6
+	# but when the optimize option is True, compress_level has no effect
 	if quality < 1:
 		quality = 6
 	elif quality > 9:
@@ -226,7 +240,7 @@ def savePng(dest, fileout, quality):
 def saveWebp(dest, fileout, quality):
 
 	# The image quality, on a scale from 0 (worst) to 100 (best), the default is 80 (lossy, 0 gives the smallest size and 100 the largest)
-	# The method, on a scale from 0 (fast) to 6 (slower-better), the default is 0
+	# The method, on a scale from 0 (fast) to 6 (slower-better), the default is 4 (0 for animated images)
 	if quality < 1:
 		quality = 80
 	elif quality > 100:
@@ -263,6 +277,9 @@ def saveJpg(dest, fileout, quality):
 # action
 # drop fileout on error (and filein if same)
 try:
+	if not isValidMimeType(filein):
+		raise Exception('Invalid mime type for ' + filein)
+
 	# python-scour
 	if '.svg' in fileout:
 		from scour.scour import sanitizeOptions, start
@@ -275,10 +292,10 @@ try:
 		start(options, open(filein, 'rb'), open(fileout, 'wb'))
 	# python-pil
 	else:
-		from PIL import Image, ImageSequence
+		from PIL import Image
 
 		# from video or image
-		if '.ogv' in filein or '.webm' in filein or '.mp4' in filein:
+		if filein.lower().endswith(('.ogv', '.webm', '.mp4')):
 			source = videoToImage(filein, fileout, size)
 			imgext = 'VIDEO'
 		else:
@@ -286,9 +303,10 @@ try:
 			imgext = source.format
 			size   = calcSize(source, size)
 
-		# filein = fileout = /tmp/phpA5kbkc  when replace tmp image with re-sampled copy to exclude images with malicious data
-		# @todo for animated GIF to animated GIF (or PNG), sadly, result file is not optimized, the idea is to reprocess the file to not replace each frames by another one
-		# for my test image, https://github.com/kohler/gifsicle, don't do it, but https://kraken.io/web-interface do it
+		# filein = fileout = /tmp/phpA5kbkc when replacing the tmp image with a re-sampled copy to exclude images with malicious data
+		# @todo for animated GIF to animated GIF (or PNG), sadly, the resulting file is not optimized
+		#       the idea is to reprocess the file to not replace each frame by another one
+		# for my test image, https://github.com/kohler/gifsicle doesn't do it, but https://kraken.io/web-interface does it
 		if   imgext == 'GIF'  and (same or '.gif'  in fileout):
 			dest = resizeAnimatedGif(source, size, fixed)
 			saveGif(dest, fileout, quality)
@@ -299,47 +317,42 @@ try:
 			dest = resizeAnimatedGif(source, size, fixed)
 			saveWebp(dest, fileout, quality)
 		elif imgext == 'PNG'  and (same or '.png'  in fileout):
-			dest = resizeAnimatedPng(source, size, fixed)
+			dest = resizeAnimatedPngWebp(source, size, fixed)
 			savePng(dest, fileout, quality)
 		elif imgext == 'PNG'  and (        '.gif'  in fileout):
-			dest = resizeAnimatedPng(source, size, fixed)
+			dest = resizeAnimatedPngWebp(source, size, fixed)
 			saveGif(dest, fileout, quality)
 		elif imgext == 'PNG'  and (        '.webp' in fileout):
-			dest = resizeAnimatedPng(source, size, fixed)
+			dest = resizeAnimatedPngWebp(source, size, fixed)
 			saveWebp(dest, fileout, quality)
 		elif imgext == 'WEBP' and (same or '.webp' in fileout):
-			dest = resizeAnimatedWebp(source, size, fixed)
+			dest = resizeAnimatedPngWebp(source, size, fixed)
 			saveWebp(dest, fileout, quality)
 		else:
 			if imgext == 'VIDEO':
 				# from video
 				offset_x = max(int((size[0] - source.size[0]) / 2), 0)
 				offset_y = max(int((size[1] - source.size[1]) / 2), 0)
-				# Color detection
+				# color detection
 				# white background black player OR black background white player
 				pixels = source.getcolors(size[0] * size[1])
 				pixels = sorted(pixels, key=lambda t: t[0])
 				if (pixels[-1][1] > (127,127,127)):
-					dest = Image.new('RGBA', size, (255,255,255,0))
-					dest.paste(source, (offset_x, offset_y))
-					# https://stackoverflow.com/a/59082116 (replace only last lib)
-					# /var/lib/gems/xyz/gems/redmine_apijs-xyz/lib » /var/lib/gems/xyz/gems/redmine_apijs-xyz/assets/images/...
-					path = os.path.dirname(__file__)
-					path = ('/assets/images/apijs/player-black-' + str(size[0]) + '.png').join(path.rsplit('/lib', 1))
-					play = Image.open(path)
-					dest.paste(play, (0, 0), play)
+					dest  = Image.new('RGBA', size, (255,255,255,0))
+					color = 'black'
 				else:
-					dest = Image.new('RGBA', size, (0,0,0,0))
-					dest.paste(source, (offset_x, offset_y))
-					# https://stackoverflow.com/a/59082116 (replace only last lib)
-					# /var/lib/gems/xyz/gems/redmine_apijs-xyz/lib » /var/lib/gems/xyz/gems/redmine_apijs-xyz/assets/images/...
-					path = os.path.dirname(__file__)
-					path = ('/assets/images/apijs/player-white-' + str(size[0]) + '.png').join(path.rsplit('/lib', 1))
-					play = Image.open(path)
-					dest.paste(play, (0, 0), play)
+					dest  = Image.new('RGBA', size, (0,0,0,0))
+					color = 'white'
+				dest.paste(source, (offset_x, offset_y))
+				# create thumbnail
+				# https://stackoverflow.com/a/59082116 (replace only the last lib)
+				# /var/lib/gems/xyz/gems/redmine_apijs-xyz/lib » /var/lib/gems/xyz/gems/redmine_apijs-xyz/assets/images/...
+				path = os.path.dirname(__file__)
+				path = ('/assets/images/apijs/player-' + color + '-' + str(size[0]) + '.png').join(path.rsplit('/lib', 1))
+				play = Image.open(path)
+				dest.paste(play, (0, 0), play)
 			else:
-				# from image
-				# Auto rotate image
+				# from image, auto-rotate image
 				# https://github.com/python-pillow/Pillow/commit/1ba774ae7faf93355b85c7b005fbaf0b0e66d426
 				if hasattr(Image, '__version__') and versionTuple(Image.__version__) >= (6,0,0) and source.getexif().get(0x0112):
 					from PIL import ImageOps

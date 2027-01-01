@@ -2,7 +2,7 @@
 %define plugin_name redmine_apijs
 
 Name:          redmine-plugin-apijs
-Version:       6.9.8
+Version:       6.9.9
 Release:       0
 Summary:       Plugin for Redmine to display a gallery from attachments
 Summary(fr):   Extension pour Redmine pour afficher une galerie à partir des pièces jointes
@@ -20,11 +20,11 @@ Requires:      redmine
 Recommends:    ffmpegthumbnailer
 
 %description %{expand:
-This plugin integrates apijs JavaScript library into Redmine.
+This plugin integrates the apijs JavaScript library into Redmine.
 For more information about the library, go to luigifab.fr/apijs.
 
 This plugin allows:
-  * to sort out attachments in alphabetical order
+  * to sort attachments in alphabetical order
   * to display a photo/video gallery from attachments
   * to display videos in streaming (HTTP 206 Partial Content)
   * to keep the animation of GIF/PNG/WEBP images thanks to Pillow
@@ -33,8 +33,8 @@ This plugin allows:
   * to rename and remove attachments}
 
 %description -l fr %{expand:
-Cette extension intègre la bibliothèque JavaScript apijs sur Redmine.
-Pour plus d'information sur la bibliothèque, voir luigifab.fr/apijs.
+Cette extension intègre la bibliothèque JavaScript apijs dans Redmine.
+Pour plus d'informations sur la bibliothèque, voir luigifab.fr/apijs.
 
 Cette extension permet :
   * de trier les pièces jointes par ordre alphabétique
@@ -48,7 +48,7 @@ Cette extension permet :
 
 %prep
 %setup -q -n redmine-apijs-%{version}
-sed -i "s/ version '[0-9].[0-9].[0-9]/&-rpm/g" src/init.rb
+sed -i "s/ version '[0-9.]*/&-rpm/g" src/init.rb
 
 %install
 install -dm 755 %{buildroot}%{basedir}/plugins/%{plugin_name}/
@@ -65,6 +65,9 @@ chmod +x        %{buildroot}%{basedir}/plugins/%{plugin_name}/lib/*.py
 
 
 %changelog
+* Fri Jan 01 2027 Fabrice Creuzot <code@luigifab.fr> - 6.9.9-1
+- New upstream release
+
 * Fri Aug 08 2025 Fabrice Creuzot <code@luigifab.fr> - 6.9.8-1
 - New upstream release
 
